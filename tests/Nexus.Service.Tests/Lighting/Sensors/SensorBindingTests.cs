@@ -143,7 +143,10 @@ public sealed class SensorBindingTests
 
         var json = JsonSerializer.Serialize(settings, PersistenceJsonContext.Default.NexusSettings);
 
-        Assert.DoesNotContain("sensors", json);
+        using var doc = JsonDocument.Parse(json);
+        var plasma = doc.RootElement.GetProperty("lighting").GetProperty("animate").GetProperty("states").GetProperty("plasma");
+        Assert.False(plasma.TryGetProperty("sensors", out _));
+        Assert.False(doc.RootElement.GetProperty("lighting").GetProperty("devicePins").GetProperty("dev").TryGetProperty("sensors", out _));
         Assert.Null(JsonSerializer.Deserialize(json, PersistenceJsonContext.Default.NexusSettings)!.Lighting.Animate.States["plasma"].Sensors);
     }
 

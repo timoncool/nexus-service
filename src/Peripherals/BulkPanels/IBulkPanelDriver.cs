@@ -119,4 +119,7 @@ public interface IBulkPanelDriver
 
     /// <summary>The panel went silent by design after a write and answers again only once its pipe is closed and reopened.</summary>
     bool ReopenRequested => false;
+
+    /// <summary>The session should end so <see cref="Disconnect"/> reboots the panel; the worker then reconnects.</summary>
+    bool RebootWanted => false;
 }

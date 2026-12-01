@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Nexus.Service.Cooling;
-using Nexus.Service.Monitoring;
 using Nexus.Service.Persistence;
 using Nexus.Service.Platform;
 using Nexus.Service.Sensors;
@@ -69,7 +68,7 @@ public sealed class SensorFeed : IDisposable
 
     private readonly Func<string, string, float>? _resolve;
     private readonly ISensorProvider? _sensors;
-    private readonly Func<IFanControlProvider?>? _fans;
+    private readonly Func<Nexus.Service.Cooling.IFanControlProvider?>? _fans;
     private readonly Func<long> _clockMs;
     private readonly ConcurrentDictionary<string, Channel> _channels = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _cts = new();
@@ -79,7 +78,7 @@ public sealed class SensorFeed : IDisposable
     private int _running;
     private int _disposed;
 
-    public SensorFeed(ISensorProvider sensors, Func<IFanControlProvider?>? fans = null)
+    public SensorFeed(ISensorProvider sensors, Func<Nexus.Service.Cooling.IFanControlProvider?>? fans = null)
         : this(sensors, null, null)
     {
         _fans = fans;
@@ -208,10 +207,9 @@ public sealed class SensorFeed : IDisposable
                     try
                     {
                         var extras = _sensors.GetSensorExtras();
-                        if (_fans?.Invoke() is { } fans)
+                        if (wanted.Any(kv => Nexus.Service.Monitoring.HubCoolerSensors.UsesHubSensors(kv.Key[..kv.Key.IndexOf('\n')])))
                         {
-                            // Hub probes (AIO coolant) live with the cooling providers, not the platform walk.
-                            extras.Coolers.AddRange(HubCoolerSensors.Build(fans.GetDeviceTemperatureSources(), fans.GetDevicePumpChannels()));
+                            Nexus.Service.Monitoring.HubCoolerSensors.Merge(extras, _fans);
                         }
                         sources = new SensorSnapshotSources(Extras: extras);
                     }
