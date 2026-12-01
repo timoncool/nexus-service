@@ -39,8 +39,38 @@ public sealed class OpenRgbBroker : BackgroundService
             store.Load().Devices.OpenRgbBroker && proc.DaemonPort != OpenRgbProcessManager.DefaultPort)
     {
         _proc = proc;
+        _bridge = bridge;
+        bridge.DeviceSetChanged += OnDeviceSetChanged;
         SettleFor = TimeSpan.FromSeconds(6);
     }
+
+    private readonly Dictionary<string, string> _viewSignatures = new(StringComparer.Ordinal);
+
+    private void OnDeviceSetChanged()
+    {
+        var devices = _devices();
+        var changed = new List<string>();
+        lock (_gate)
+        {
+            foreach (var name in _sessions.Values.Select(s => s.Name).OfType<string>().Distinct(StringComparer.Ordinal))
+            {
+                var signature = string.Join("|", _leases.ViewFor(name, devices).Select(d => d.StableId));
+                if (!_viewSignatures.TryGetValue(name, out var last) || last != signature)
+                {
+                    _viewSignatures[name] = signature;
+                    changed.Add(name);
+                }
+            }
+        }
+        if (changed.Count > 0)
+        {
+            OnViewChanged(changed);
+        }
+    }
+
+    // A client's view is filtered from the bridge's device list, which stays empty while the
+    // bridge is inactive (Lighting off, no effect running): the client must activate it.
+    private readonly RgbBridge? _bridge;
 
     // The daemon the clients proxy to. A client (Aurora) may connect while Nexus has the daemon
     // stopped (blackout, idle): the broker brings it back up so the client always reaches its devices.
@@ -136,6 +166,7 @@ public sealed class OpenRgbBroker : BackgroundService
         const int attempts = 40; // ~8s: the daemon's own detection pass takes a few seconds to open the port
         for (var i = 0; ; i++)
         {
+            _bridge?.Activate();
             _proc?.Start();
             var upstream = new TcpClient();
             try
